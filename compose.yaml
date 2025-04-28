@@ -1,0 +1,48 @@
+services:
+  ts-app:
+    # TypeScript-based main application service
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ts-app
+    restart: unless-stopped
+    init: true
+    ports:
+      - "3000:3000"  # Expose HTTP API as per Dockerfile and README
+    environment:
+      # Required for app to find ChromaDB
+      CHROMADB_URL: http://chromadb:8000
+      # Other environment variables can be set here as needed
+    depends_on:
+      chromadb:
+        condition: service_healthy  # Wait for chromadb to pass its health check
+    networks:
+      - backend
+    # Add a startup delay to ensure chromadb is ready
+    command: sh -c "sleep 10 && npm start"
+
+  chromadb:
+    # Official ChromaDB vector database service
+    image: chromadb/chroma:latest
+    container_name: chromadb
+    restart: unless-stopped
+    ports:
+      - "8000:8000"  # ChromaDB default HTTP port
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - chromadb-data:/chroma/.chroma/index  # Persist ChromaDB data
+    networks:
+      - backend
+
+# Named volume for ChromaDB persistence
+volumes:
+  chromadb-data:
+
+# Shared network for inter-service communication
+networks:
+  backend:
+    driver: bridge

@@ -1,4 +1,4 @@
-﻿import { createServer } from "./createServer.js";
+﻿import { createHttpServer, createServer } from "./createServer.js";
 import { logger } from "./utils/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { DatabaseService, EmbeddingService } from "./services/index.js"; // Import services
@@ -6,6 +6,11 @@ import { DatabaseService, EmbeddingService } from "./services/index.js"; // Impo
 
 const main = async () => {
     try {
+
+        const transportType = process.env.TRANSPORT?.toLowerCase() || 'stdio';
+        const httpPort = parseInt(process.env.HTTP_PORT || '3000', 10);
+
+
         // Initialize core services first
         logger.info("Initializing core services..."); // Keep as is, simple message
         const databaseService = DatabaseService.getInstance();
@@ -14,20 +19,46 @@ const main = async () => {
         await embeddingService.initialize(); // Wait for model loading
         logger.info("Core services initialized"); // Keep as is, simple message
 
+        const baseServer = await createServer();
+
         // Now create the server (which instantiates other services and registers tools)
-        const server = createServer();
+        //const server = createServer();
         logger.info("Starting MCP server..."); // Keep as is, simple message
 
-        // Choose your transport
-        const transport = new StdioServerTransport();
-        // const transport = new WebSocketServerTransport({ port: 8080 }); // Example
+        if (transportType === "http") {
+            const { app } = await createHttpServer(baseServer); // Pass server to http setup
+            // Note: server.connect() is handled within createHttpServer's transport setup
+            app.listen(httpPort, () => {
+                logger.info(`MCP Thought Server connected via HTTP on port ${httpPort}`);
+            });
 
-        // Update this log call
-        logger.info("Connecting transport", { transportType: transport.constructor.name });
-        await server.connect(transport);
+            // Graceful shutdown for HTTP server
+            const shutdown = async () => {
+                logger.info('Shutting down HTTP server...');
+                // Closing transports is handled by their onclose handlers in initialize.ts
+                // and process exit. No explicit server.close() needed.
+                process.exit(0);
+            };
+            process.on('SIGTERM', shutdown);
+            process.on('SIGINT', shutdown);
+        }
+        else if (transportType === "stdio") {
+            const transport = new StdioServerTransport();
+            await baseServer.connect(transport);
+            logger.info("MCP Server connected via STDIO");
 
-        // Update this log call (remove period)
-        logger.info("MCP Server connected and listening");
+            const shutdown = async () => {
+                logger.info('Shutting down STDIO server...');
+                // Closing transports is handled by their onclose handlers in initialize.ts
+                // and process exit. No explicit server.close() needed.
+                process.exit(0);
+            };
+            process.on('SIGTERM', shutdown);
+            process.on('SIGINT', shutdown);
+        }
+        else {
+            throw new Error(`Unsupported transport type: ${transportType}, use http or stdio`);
+        }
 
     } catch (error) {
         // Update this log call (remove colon, pass error correctly)
