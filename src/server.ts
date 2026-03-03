@@ -1,4 +1,4 @@
-﻿import { createHttpServer, createServer } from "./createServer.js";
+import { createHttpServer, createServer } from "./createServer.js";
 import { logger } from "./utils/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { DatabaseService, EmbeddingService } from "./services/index.js"; // Import services
@@ -9,14 +9,20 @@ const main = async () => {
 
         const transportType = process.env.TRANSPORT?.toLowerCase() || 'stdio';
         const httpPort = parseInt(process.env.HTTP_PORT || '3000', 10);
-
+        const skipServices = process.env.SKIP_SERVICES === 'true'; // Test mode flag
 
         // Initialize core services first
         logger.info("Initializing core services..."); // Keep as is, simple message
         const databaseService = DatabaseService.getInstance();
         const embeddingService = EmbeddingService.getInstance();
-        await databaseService.initialize(); // Wait for DB connection/setup
-        await embeddingService.initialize(); // Wait for model loading
+        
+        // Skip service initialization in test mode to avoid external dependencies
+        if (!skipServices) {
+            await databaseService.initialize(); // Wait for DB connection/setup
+            await embeddingService.initialize(); // Wait for model loading
+        } else {
+            logger.info("SKIP_SERVICES=true: Skipping service initialization for testing");
+        }
         logger.info("Core services initialized"); // Keep as is, simple message
 
         const baseServer = await createServer();
@@ -49,7 +55,7 @@ const main = async () => {
 
             const shutdown = async () => {
                 logger.info('Shutting down STDIO server...');
-                // Closing transports is handled by their onclose handlers in initialize.ts
+                // Closing transports are handled by their onclose handlers in initialize.ts
                 // and process exit. No explicit server.close() needed.
                 process.exit(0);
             };

@@ -1,4 +1,4 @@
-﻿import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ConfigurationManager } from "../config/ConfigurationManager.js";
 import { logger } from "../utils/index.js";
 import {
@@ -30,6 +30,7 @@ import { memoryBankInitializeProjectTool } from "./memoryBankInitializeProjectTo
 export function registerTools(server: McpServer): void {
     logger.info("Registering tools"); // Removed trailing ...
     const configManager = ConfigurationManager.getInstance();
+    const skipServices = process.env.SKIP_SERVICES === 'true';
 
     // Instantiate services needed by tools
     // NOTE: Initialization (async) for DB/Embedding services happens at server start,
@@ -39,7 +40,6 @@ export function registerTools(server: McpServer): void {
     const projectService = new ProjectService(databaseService); // Inject DatabaseService
     const memoryBankService = new MemoryBankService(projectService, databaseService, embeddingService); // Inject dependencies
     const searchService = new SearchService(projectService, databaseService, embeddingService); // Inject dependencies
-
 
     // Register each tool, passing necessary config or services
     // exampleTool(server, configManager.getExampleServiceConfig()); // Remove example
